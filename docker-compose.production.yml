@@ -1,0 +1,83 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/api/Dockerfile
+    environment:
+      - DB_URL=postgresql+psycopg2://synbio:password@synbio-cloud-dev-db.c2xsus2osc4g.us-east-1.rds.amazonaws.com:5432/synbio
+      - S3_BUCKET=synbio-cloud-dev-d3jyyq7i
+      - S3_REGION=us-east-1
+      - STRUCTURE_PROVIDER=esmfold
+      - STRUCTURE_API_ENDPOINT=http://structure-svc:8000/predict
+      - STRUCTURE_API_AUTH=
+      - METABOLIC_PROVIDER=cobrapy
+      - DEFAULT_GEM=yeastGEM
+      - LLM_PROVIDER=openai
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - AWS_REGION=us-east-1
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+    ports:
+      - "8080:8080"
+    depends_on:
+      - postgres
+    networks:
+      - synbio-network
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/docker/web/Dockerfile
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8080
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+    networks:
+      - synbio-network
+
+  structure-svc:
+    build: ./services/structure
+    image: synbio/structure-svc:latest
+    ports:
+      - "8000:8000"
+    environment:
+      - STRUCTURE_API_AUTH=${STRUCTURE_API_AUTH}
+    networks:
+      - synbio-network
+
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: synbio
+      POSTGRES_USER: synbio
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - synbio-network
+
+  minio:
+    image: minio/minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: miniosecret
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    networks:
+      - synbio-network
+
+networks:
+  synbio-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  minio_data:
